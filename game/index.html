@@ -3,16 +3,184 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Block Dodger</title>
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-</style>
+<title>TIDEMARK — Tidal Open-World Exploration</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23141d24'/%3E%3Cpath d='M4 22c4-3 8-3 12 0s8 3 12 0' stroke='%234ac2b8' stroke-width='2.6' fill='none'/%3E%3Cpath d='M16 5l5 13h-10z' fill='%23e5b54f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<canvas id="game" aria-label="Block Dodger: move the paddle left and right to dodge falling blocks and catch coins"></canvas>
+<canvas id="world" aria-label="TIDEMARK: 3D open world game across a tidal basin on foot, by dune rover, and by sail skiff"></canvas>
+
+<div id="hud" class="hud" aria-hidden="false">
+  <!-- Top-left Brand & Region Plate -->
+  <header class="brand-plate">
+    <div class="brand-row">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <h1 class="brand-title">TIDEMARK</h1>
+      <span id="hud-region" class="region-name">Chalk Overlook</span>
+    </div>
+    <div class="stat-strip">
+      <span>Landmarks <strong id="hud-landmarks">1 / 12</strong></span>
+      <span>Relics <strong id="hud-relics">0 / 18</strong></span>
+      <span>Marks <strong id="hud-marks">0</strong></span>
+    </div>
+  </header>
+
+  <!-- Top-center Compass Ribbon -->
+  <div class="compass-shell" aria-label="Compass">
+    <canvas id="compass-canvas" width="460" height="44"></canvas>
+    <div id="compass-target" class="compass-target">Sunken Belltower — 412 m</div>
+  </div>
+
+  <!-- Top-right Tide & Wind Telemetry -->
+  <section class="tide-plate" aria-label="Tide and wind">
+    <div class="tide-header">
+      <span id="tide-phase" class="tide-phase">EBB TIDE</span>
+      <span id="tide-level" class="tide-level">-0.8 m</span>
+    </div>
+    <div class="tide-bar-track">
+      <div id="tide-bar-fill" class="tide-bar-fill"></div>
+      <div class="tide-causeway-tick" title="Causeway flood threshold (+0.55m)"></div>
+    </div>
+    <div class="tide-meta">
+      <span id="tide-status">Causeway Dry</span>
+      <span id="tide-timer">Next shift 01:42</span>
+    </div>
+    <div class="wind-row">
+      <span id="wind-label">Wind NE · 14 kt</span>
+      <span class="key-hint"><kbd>T</kbd> Shift Tide</span>
+    </div>
+  </section>
+
+  <!-- Left Active Contract / Task Panel -->
+  <aside class="task-plate" aria-label="Active expedition contract">
+    <div class="task-head">
+      <span class="task-kicker">Active Contract</span>
+      <span id="task-counter" class="task-counter">1 / 6</span>
+    </div>
+    <h2 id="task-title" class="task-title">Causeway Salvage Run</h2>
+    <p id="task-desc" class="task-desc">Cross the exposed Sunken Causeway before Flood Surge and recover the Brass Sextant.</p>
+    <ol id="task-steps" class="task-steps"></ol>
+    <div class="task-route-row">
+      <span id="route-summary" class="route-summary">Route: Sunken Causeway (Dry)</span>
+      <span class="key-hint"><kbd>Tab</kbd> Next</span>
+    </div>
+  </aside>
+
+  <!-- Discovery / Milestone Banner -->
+  <div id="banner" class="banner hidden" role="status" aria-live="polite">
+    <div id="banner-kicker" class="banner-kicker">Landmark Charted</div>
+    <div id="banner-title" class="banner-title">The Sunken Belltower</div>
+    <div id="banner-sub" class="banner-sub">+25 Survey Marks · Meridian Basin</div>
+  </div>
+
+  <!-- Interaction Prompt -->
+  <div id="interact-prompt" class="interact-prompt hidden">
+    <kbd id="interact-key">F</kbd>
+    <span id="interact-text">Board Saltstrider Rover</span>
+  </div>
+
+  <!-- Bottom-left Controls & Mode Strip -->
+  <div class="mode-plate">
+    <div class="mode-main">
+      <span id="mode-badge" class="mode-badge">ON FOOT</span>
+      <div class="speed-readout">
+        <span id="speed-value" class="speed-value">0</span>
+        <span class="speed-unit">km/h</span>
+      </div>
+      <div class="meter-block">
+        <div class="meter-label-row">
+          <span id="meter-label">Stamina</span>
+          <span id="meter-pct">100%</span>
+        </div>
+        <div class="meter-track"><div id="meter-fill" class="meter-fill"></div></div>
+      </div>
+    </div>
+    <div class="controls-bar">
+      <span><kbd>WASD</kbd> Move</span>
+      <span><kbd>Mouse</kbd> Look</span>
+      <span><kbd>Shift</kbd> Boost</span>
+      <span><kbd>F</kbd> Vehicle</span>
+      <span><kbd>E</kbd> Interact</span>
+      <span><kbd>C</kbd> Cairn</span>
+      <span><kbd>M</kbd> Map</span>
+      <span><kbd>V</kbd> Audio</span>
+    </div>
+  </div>
+
+  <!-- Bottom-right Live Topographical Minimap -->
+  <div class="minimap-plate" id="minimap-plate">
+    <canvas id="minimap-canvas" width="216" height="216"></canvas>
+    <div class="minimap-footer">
+      <span id="minimap-coords">W 380 · S 440</span>
+      <span><kbd>M</kbd> Chart</span>
+    </div>
+  </div>
+</div>
+
+<!-- Full Cartographic World Map Overlay (M key) -->
+<div id="map-modal" class="map-modal hidden" role="dialog" aria-label="Meridian Reach Survey Chart">
+  <div class="map-sheet">
+    <div class="map-canvas-wrap">
+      <div class="map-topbar">
+        <div>
+          <h2 class="map-heading">Meridian Reach — Topographical Survey Chart</h2>
+          <p class="map-sub">Click anywhere on the chart to plot a custom route · Sea level updates live with the tide</p>
+        </div>
+        <div class="map-tide-preview">
+          <button type="button" data-tide-preview="low" class="pill-btn">Low Tide (-2.2m)</button>
+          <button type="button" data-tide-preview="live" class="pill-btn active">Live Tide</button>
+          <button type="button" data-tide-preview="high" class="pill-btn">High Tide (+4.0m)</button>
+          <button type="button" id="map-close-btn" class="close-btn">Close [M]</button>
+        </div>
+      </div>
+      <canvas id="worldmap-canvas" width="660" height="580"></canvas>
+      <div class="map-legend">
+        <span><i class="leg leg-road"></i> High Road (Always Dry)</span>
+        <span><i class="leg leg-causeway"></i> Sunken Causeway (Low Tide)</span>
+        <span><i class="leg leg-route"></i> Plotted Route</span>
+        <span><i class="leg leg-rover"></i> Saltstrider Rover</span>
+        <span><i class="leg leg-skiff"></i> Tidecutter Skiff</span>
+        <span><i class="leg leg-landmark"></i> Landmark (12)</span>
+      </div>
+    </div>
+
+    <aside class="map-ledger">
+      <section class="ledger-section">
+        <h3>Expedition Contracts</h3>
+        <div id="ledger-contracts" class="ledger-list"></div>
+      </section>
+      <section class="ledger-section">
+        <h3>Charted Landmarks (<span id="ledger-lm-count">1/12</span>)</h3>
+        <div id="ledger-landmarks" class="ledger-landmarks"></div>
+      </section>
+      <section class="ledger-section">
+        <h3>Field Upgrades (<span id="ledger-marks">0</span> Marks)</h3>
+        <div id="ledger-upgrades" class="ledger-upgrades"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<!-- Crisp Title Launch Overlay (Instant 1-click entry, hidden during play & shots) -->
+<div id="title-overlay" class="title-overlay">
+  <div class="title-card">
+    <div class="title-eyebrow">Meridian Reach · 2.4 km Tidal Archipelago</div>
+    <h1 class="title-hero">TIDEMARK</h1>
+    <p class="title-pitch">Every six minutes the sea retreats, uncovering sunken stone causeways and drowned towers—then returns to flood the basin into a sail-skiff lagoon. Cross the reach on foot, by dune rover, and by wind-sail skiff.</p>
+    <div class="title-specs">
+      <div><strong>7</strong> Regions</div>
+      <div><strong>12</strong> Landmarks</div>
+      <div><strong>6</strong> Contracts</div>
+      <div><strong>18</strong> Tide Relics</div>
+      <div><strong>3</strong> Modes (Foot / Rover / Skiff)</div>
+    </div>
+    <div class="title-actions">
+      <button type="button" id="start-btn" class="start-btn">Begin Expedition</button>
+      <span class="title-hint">Press Enter or Click · Drag mouse to look · F to board vehicles</span>
+    </div>
+  </div>
+</div>
+
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>
 </body>

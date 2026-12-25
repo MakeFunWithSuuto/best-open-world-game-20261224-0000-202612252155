@@ -1,53 +1,93 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
-// restart, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice.
+// Keyboard and mouse input handler supporting WASD, mouse drag/pointer-lock look, wheel zoom, and hotkeys.
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
+export function createInput(canvas) {
+  const down = new Set();
+  const pressed = new Set();
+  let lookDx = 0;
+  let lookDy = 0;
+  let wheelDelta = 0;
+  let mouseDragging = false;
+  let lastX = 0;
+  let lastY = 0;
 
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
-
-export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
-
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
+  window.addEventListener('keydown', (e) => {
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) {
+      e.preventDefault();
+    }
+    if (!down.has(e.code)) pressed.add(e.code);
+    down.add(e.code);
   });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
+
+  window.addEventListener('keyup', (e) => {
+    down.delete(e.code);
   });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
+
   window.addEventListener('blur', () => {
-    left = false;
-    right = false;
+    down.clear();
+    mouseDragging = false;
   });
-  target.addEventListener('pointerdown', () => {
-    actions |= ACTION_CONFIRM;
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (e.button === 0 || e.button === 2) {
+      mouseDragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    }
   });
+
+  window.addEventListener('mouseup', () => {
+    mouseDragging = false;
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement === canvas) {
+      lookDx += e.movementX;
+      lookDy += e.movementY;
+    } else if (mouseDragging) {
+      lookDx += e.clientX - lastX;
+      lookDy += e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    }
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    wheelDelta += e.deltaY;
+  }, { passive: true });
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
+    get mouseDragging() {
+      return mouseDragging;
     },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
+    isDown(code) {
+      return down.has(code);
+    },
+    consumePress(code) {
+      if (pressed.has(code)) {
+        pressed.delete(code);
+        return true;
+      }
+      return false;
+    },
+    consumeLookDelta() {
+      const out = { dx: lookDx, dy: lookDy };
+      lookDx = 0;
+      lookDy = 0;
+      return out;
+    },
+    consumeWheelDelta() {
+      const out = wheelDelta;
+      wheelDelta = 0;
+      return out;
+    },
+    clearAll() {
+      down.clear();
+      pressed.clear();
+      lookDx = 0;
+      lookDy = 0;
+      wheelDelta = 0;
     },
   };
 }

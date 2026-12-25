@@ -1,5 +1,6 @@
 [
-  { "name": "1-start.jpg", "query": "?shot=start&seed=1" },
-  { "name": "2-play.jpg", "query": "?shot=play&seed=1" },
-  { "name": "3-end.jpg", "query": "?shot=end&seed=1" }
+  { "name": "1-cover-overlook.jpg", "query": "?shot=cover" },
+  { "name": "2-rover-causeway.jpg", "query": "?shot=rover" },
+  { "name": "3-skiff-lagoon.jpg", "query": "?shot=skiff" },
+  { "name": "4-world-map-route.jpg", "query": "?shot=map" }
 ]
